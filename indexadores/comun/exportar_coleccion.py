@@ -21,7 +21,13 @@ def versiones_vigentes():
                     FROM menciones m
                     WHERE m.id_version = v.id
                     ORDER BY m.codigo_identificador
-                ) AS menciones
+                ) AS menciones,
+                ARRAY(
+                    SELECT i.codigo
+                    FROM identificadores i
+                    WHERE i.id_documento_ficha = d.id
+                    ORDER BY i.codigo
+                ) AS codigos_ficha
             FROM documentos d
             JOIN versiones v ON v.id_doc = d.id
             WHERE d.estado = 'completada'

@@ -10,12 +10,14 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import org.apache.lucene.analysis.TokenStream;
 import org.apache.lucene.analysis.tokenattributes.CharTermAttribute;
 import org.apache.lucene.document.Document;
 import org.apache.lucene.document.Field;
 import org.apache.lucene.document.FieldType;
 import org.apache.lucene.document.StoredField;
+import org.apache.lucene.document.StringField;
 import org.apache.lucene.index.DirectoryReader;
 import org.apache.lucene.index.IndexOptions;
 import org.apache.lucene.index.IndexWriter;
@@ -27,6 +29,8 @@ import org.apache.lucene.store.FSDirectory;
 public final class ConstructorLucene {
     private static final JsonFactory JSON = new JsonFactory();
     static final String CONTENIDO = "contenido";
+    static final String CODIGO = "codigo";
+    static final String CODIGO_FICHA = "codigo_ficha";
     private static final FieldType TIPO_CONTENIDO = new FieldType();
 
     static {
@@ -36,7 +40,8 @@ public final class ConstructorLucene {
         TIPO_CONTENIDO.freeze();
     }
 
-    private record Entrada(long docId, long versionId, List<String> tokens) {}
+    private record Entrada(long docId, long versionId, List<String> tokens, List<String> menciones,
+                           List<String> codigosFicha) {}
 
     private static final class TokensNormalizados extends TokenStream {
         private final List<String> tokens;
@@ -96,6 +101,14 @@ public final class ConstructorLucene {
                             registro.add(new StoredField("doc_id", documento.docId()));
                             registro.add(new StoredField("version_id", documento.versionId()));
                             registro.add(new Field(CONTENIDO, new TokensNormalizados(documento.tokens()), TIPO_CONTENIDO));
+                            for (String codigo : documento.menciones()) {
+                                registro.add(new StringField(CODIGO, codigo.toUpperCase(Locale.ROOT), Field.Store.NO));
+                            }
+                            for (String codigo : documento.codigosFicha()) {
+                                String canonico = codigo.toUpperCase(Locale.ROOT);
+                                registro.add(new StringField(CODIGO, canonico, Field.Store.NO));
+                                registro.add(new StoredField(CODIGO_FICHA, canonico));
+                            }
                             escritor.addDocument(registro);
                         } catch (IOException | IllegalArgumentException error) {
                             throw new IOException("Entrada inválida en la línea " + numeroLinea, error);
@@ -128,6 +141,8 @@ public final class ConstructorLucene {
             long docId = -1;
             long versionId = -1;
             List<String> tokens = null;
+            List<String> menciones = List.of();
+            List<String> codigosFicha = List.of();
             while (parser.nextToken() == JsonToken.FIELD_NAME) {
                 String nombre = parser.currentName();
                 JsonToken valor = parser.nextToken();
@@ -140,24 +155,29 @@ public final class ConstructorLucene {
                         exigir(valor == JsonToken.VALUE_NUMBER_INT, "version_id debe ser entero");
                         versionId = parser.getLongValue();
                     }
-                    case "tokens" -> {
-                        exigir(valor == JsonToken.START_ARRAY, "tokens debe ser un arreglo");
-                        tokens = new ArrayList<>();
-                        while (parser.nextToken() != JsonToken.END_ARRAY) {
-                            exigir(parser.currentToken() == JsonToken.VALUE_STRING, "Cada token debe ser texto");
-                            String termino = parser.getText();
-                            exigir(!termino.isBlank(), "Un token no puede estar vacío");
-                            tokens.add(termino);
-                        }
-                    }
+                    case "tokens" -> tokens = leerLista(parser, valor, nombre);
+                    case "menciones" -> menciones = leerLista(parser, valor, nombre);
+                    case "codigos_ficha" -> codigosFicha = leerLista(parser, valor, nombre);
                     default -> parser.skipChildren();
                 }
             }
             exigir(parser.currentToken() == JsonToken.END_OBJECT && parser.nextToken() == null,
                     "Se esperaba exactamente un objeto por línea");
             exigir(docId >= 0 && versionId >= 0 && tokens != null, "Faltan doc_id, version_id o tokens válidos");
-            return new Entrada(docId, versionId, tokens);
+            return new Entrada(docId, versionId, tokens, menciones, codigosFicha);
         }
+    }
+
+    private static List<String> leerLista(JsonParser parser, JsonToken valor, String nombre) throws IOException {
+        exigir(valor == JsonToken.START_ARRAY, nombre + " debe ser un arreglo");
+        var lista = new ArrayList<String>();
+        while (parser.nextToken() != JsonToken.END_ARRAY) {
+            exigir(parser.currentToken() == JsonToken.VALUE_STRING, nombre + ": se esperaba texto");
+            String elemento = parser.getText();
+            exigir(!elemento.isBlank(), nombre + ": un elemento no puede estar vacío");
+            lista.add(elemento);
+        }
+        return lista;
     }
 
     private static void exigir(boolean condicion, String mensaje) throws IOException {

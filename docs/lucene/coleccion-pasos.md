@@ -117,9 +117,9 @@ Python aplica a la consulta el mismo diccionario y la misma función que aplicó
 | `perfil_a.py`, 101–103 | En el modo de inventario, conservan la salida JSONL para el constructor. |
 | `ConsultaLucene.java`, 7 | Importa `Arrays` para ver los argumentos como una lista. |
 | `ConsultaLucene.java`, 20–23 | Conservan la comprobación de argumentos y añaden al mensaje la opción de archivo. |
-| `ConsultaLucene.java`, 26–27 | Separan la ruta del índice y comprueban si el primer argumento restante selecciona un archivo de términos. |
-| `ConsultaLucene.java`, 28–32 | Exigen una ruta para esa opción y cargan sus líneas UTF-8. |
-| `ConsultaLucene.java`, 36–41 | Cuentan la TF sobre la lista resultante, venga de argumentos directos o de un archivo. |
+| `ConsultaLucene.java`, 26, 42 | Separan la ruta del índice y comprueban si el primer argumento restante selecciona un archivo de términos. |
+| `ConsultaLucene.java`, 43–47 | Exigen una ruta para esa opción y cargan sus líneas UTF-8. |
+| `ConsultaLucene.java`, 51–56 | Cuentan la TF sobre la lista resultante, venga de argumentos directos o de un archivo. |
 
 [Normalizador](../../indexadores/comun/perfil_a.py) · [Consulta Java](../../indexadores/lucene/src/main/java/rit/ConsultaLucene.java)
 
@@ -163,19 +163,128 @@ python3 indexadores/construir_lucene.py /ruta/a/la/instantanea/lucene.ini
 | --- | --- |
 | 1 | Describe el comando. |
 | 2–7 | Importan el lector de argumentos, el lector INI, JSON, procesos, rutas y directorios temporales. |
-| 9 | Reutiliza el diccionario de nombres y el lector de documentos del perfil A. |
-| 11 | Localiza el POM de Lucene a partir de la ruta del programa. |
-| 14–17 | Reciben la ruta del INI y leen su contenido UTF-8. La interpolación se desactiva para usar literalmente los valores. |
-| 19–21 | Resuelven las rutas relativas al INI y leen el perfil solicitado. |
-| 22–25 | Rechazan perfiles aún sin implementar y destinos que ya existen. |
-| 27 | Carga los nombres del perfil A. |
-| 28–30 | Crea una carpeta de trabajo temporal y abre el JSONL intermedio. |
-| 31–32 | Normaliza cada documento y escribe su fila en el formato que recibe Java. |
-| 34–41 | Ejecutan Maven con el perfil de compilación `construccion-ini`. Pasan las rutas como propiedades separadas. `check=True` propaga cualquier fallo del constructor y al salir se limpia el JSONL temporal. |
-| 44–48 | Leen el argumento del comando y llaman a la construcción con la ruta absoluta del INI. |
+| 9–10 | Importan el normalizador común y el selector de perfiles. |
+| 12 | Localiza el POM de Lucene a partir de la ruta del programa. |
+| 15–18 | Leen el INI en UTF-8 y conservan literalmente los valores. |
+| 20–22 | Cargan los alias y preparan la transformación elegida por el INI. |
+| 23–26 | Si se pidió una consulta, emiten los términos resultantes y terminan. |
+| 28–31 | Resuelven las rutas relativas al INI y rechazan un destino existente. |
+| 33–37 | Crean un JSONL temporal y escriben la fila de cada documento después de transformarlo. |
+| 39–46 | Llaman a Maven con dos rutas separadas y propagan cualquier fallo del constructor. |
+| 49–54 | Leen la ruta del INI y la consulta opcional y ejecutan el modo solicitado. |
 
 En el POM, el perfil `construccion-ini` indica qué clase ejecutar y pasa cada ruta como un argumento independiente. Esto permite destinos con espacios. El constructor sigue publicando el directorio final solo cuando termina. [Programa](../../indexadores/construir_lucene.py) · [POM](../../indexadores/lucene/pom.xml)
 
 ### Validación observada
 
-Con la instantánea pequeña del paso 2 y Java 21, el INI construyó un índice en un directorio cuyo nombre tenía espacios. Los archivos `idf.jsonl` y `normas.tsv` coincidieron byte por byte con los obtenidos ejecutando los pasos manualmente. Se comprobó también el rechazo de un destino existente y del perfil B, que aún está pendiente. El comando configura la construcción. La consulta mantiene la invocación del paso 3.
+Con la instantánea pequeña del paso 2 y Java 21, el INI construyó un índice en un directorio cuyo nombre tenía espacios. Los archivos `idf.jsonl` y `normas.tsv` coincidieron byte por byte con los obtenidos ejecutando los pasos manualmente. Se comprobó el rechazo de un destino existente. El paso 6 añade la selección del perfil B y el modo de consulta por INI.
+
+## Paso 5. Preparar el filtro de stopwords del perfil B
+
+El filtro recibe términos ya normalizados, consulta el archivo de stopwords en inglés y conserva el orden y las repeticiones. Está separado de la lematización para que el perfil B pueda aplicarlo después de obtener los lemas y el perfil C pueda aplicarlo después del tesauro. El paso 6 conecta el filtro con la lematización y el INI.
+
+| Líneas de stopwords.py | Qué hacen |
+| --- | --- |
+| 1–2 | Describen el módulo e importan el tipo de ruta. |
+| 4 | Localiza la lista inglesa versionada. |
+| 5 | Define las tres negaciones protegidas. |
+| 8–10 | Abren la lista UTF-8, quitan espacios externos y normalizan mayúsculas. El conjunto elimina entradas repetidas. |
+| 11–14 | Devuelven un conjunto inmutable tras omitir líneas vacías, comentarios y negaciones. |
+| 17–19 | Reciben el flujo de términos, la lista de stopwords y los nombres canónicos protegidos. Recorren los términos en su orden original. |
+| 20–22 | Conservan el término si está fuera de la lista o es una negación. |
+| 23 | Conserva un nombre canónico del diccionario. |
+| 24 | Protege identificadores CVE, CWE y CAPEC, y fechas con prefijo canónico. |
+| 25–27 | Protegen términos numéricos y versiones que empiezan por dígito, incluso con un signo inicial, y emiten cada término aceptado. |
+
+[Módulo de stopwords](../../indexadores/comun/stopwords.py) · [Lista inglesa](../../config/stopwords_en.txt)
+
+### Validación observada
+
+Se aplicó el filtro al flujo generado por el perfil A para `The patch did not fail on MS Windows 11. No patch failed, nor did Ubuntu 22.04.3.`. `the` y `on` desaparecieron. `no`, `not`, `nor`, los nombres y las versiones se conservaron. También se probó una lista que contenía expresamente los términos protegidos y una entrada con solo stopwords, que produjo un flujo vacío. `failed` continúa en la salida con su flexión, porque el siguiente paso implementará la lematización.
+
+## Paso 6. Lematizar y ejecutar el perfil B
+
+El perfil B aplica las reglas del perfil A, busca las formas base en WordNet y después filtra las stopwords inglesas. Una flexión revisada como `failed` se convierte en `fail`. Si hay varias formas base posibles, como con `axes`, se conserva el término original. Así se evita elegir un significado sin contexto. [Reglas morfológicas de WordNet](https://wordnet.princeton.edu/documentation/morphy7wn)
+
+### Código por líneas
+
+| Líneas de lemas_wordnet.py | Qué hacen |
+| --- | --- |
+| 1–3 | Documentan el módulo e importan el cálculo de huellas y el lector de archivos comprimidos. |
+| 5 | Fija el SHA-256 de la distribución oficial de WordNet 3.0 usada en la prueba. |
+| 6–13 | Definen las sustituciones por categoría gramatical. Por ejemplo, el plural `dogs` permite probar `dog`. |
+| 16–21 | Abren el archivo, comprueban su huella y vuelven al comienzo. |
+| 22–27 | Leen los índices y las excepciones directamente del comprimido. |
+| 29–37 | Arman conjuntos de lemas válidos y tablas de excepciones por categoría. Una forma puede tener más de un lema. |
+| 40–44 | Preservan los términos protegidos y los identificadores con caracteres técnicos. Después aplican el mapa de casos revisados. |
+| 46–50 | Inicializan los candidatos, conservan la forma original como posibilidad si existe en WordNet y buscan excepciones por categoría. |
+| 51–57 | Si no hay excepción para esa categoría, prueban las sustituciones y aceptan únicamente candidatos que estén en el diccionario. |
+| 58 | Devuelve el lema si queda un solo candidato. Con cero o varios, conserva el original. |
+
+| Líneas de preparar_perfil.py | Qué hacen |
+| --- | --- |
+| 1–6 | Describen e importan los recursos léxicos compartidos. |
+| 10–14 | En A, materializan los términos tal como salen del normalizador. En B y C, continúan a WordNet. |
+| 16–20 | Resuelven el archivo WordNet relativo al INI, cargan las excepciones revisadas, las stopwords y los nombres protegidos. |
+| 22–41 | Preparan la función reutilizable. B lematiza y filtra. El paso 7 explica el tesauro de C. |
+
+En `perfil_a.py`, la línea 71 permite recibir esa transformación y la 87 la aplica al flujo de cada documento. En `construir_lucene.py`, la línea 22 prepara el perfil y las líneas 23–26 usan la misma función cuando se pasa `--consulta`. Las líneas 36–37 la usan al construir el índice. [Lemas](../../indexadores/comun/lemas_wordnet.py) · [Selector](../../indexadores/comun/preparar_perfil.py) · [Mapa revisado](../../config/indexacion/lemas-revisados.json)
+
+### Prueba reproducible
+
+Descargue [WordNet 3.0 de Princeton](https://wordnetcode.princeton.edu/3.0/WordNet-3.0.tar.gz) y añada estas líneas al bloque `[normalizacion]` del INI. Use un destino nuevo:
+
+```ini
+[normalizacion]
+perfil = B
+wordnet = WordNet-3.0.tar.gz
+```
+
+```bash
+python3 indexadores/construir_lucene.py "$prueba/lucene.ini"
+python3 indexadores/construir_lucene.py "$prueba/lucene.ini" --consulta 'The fail' > "$prueba/consulta.txt" &&
+  mvn -q -f indexadores/lucene/pom.xml exec:java \
+    -Dexec.mainClass=rit.ConsultaLucene \
+    -Dexec.args="$prueba/indice --tokens-archivo $prueba/consulta.txt"
+```
+
+Con un documento de prueba que contenía `The patch failed, but the server did not stop. The dogs ran.`, el vocabulario incluyó `fail`, `dog`, `run` y `not`. La consulta emitió solo `fail` y Lucene devolvió el documento 42 con coseno `0.3779644730092272`. También se comprobó que `axes` conserva su forma por ambigüedad.
+
+## Paso 7. Unificar equivalencias con el perfil C
+
+El perfil C aplica la normalización básica, lematiza, reemplaza expresiones mediante el tesauro y por último filtra las stopwords. El orden permite reconocer `denial of service` mientras `of` sigue en el flujo. El TSV inicial recoge variantes de escritura de dos conceptos técnicos. Cada fila tiene una variante en inglés y un término canónico, separados por tabulación.
+
+| Líneas de tesauro.py | Qué hacen |
+| --- | --- |
+| 1–2 | Describen el módulo e importan la validación de patrones. |
+| 5–11 | Abren el TSV en UTF-8, cuentan líneas y omiten comentarios y líneas vacías. |
+| 12–15 | Separan ambas columnas y comprueban que el término canónico tenga la forma esperada. |
+| 16–19 | Preparan la variante con las reglas del índice, la guardan como una tupla y rechazan variantes vacías o equivalencias en conflicto. |
+| 22–25 | Preparan el recorrido de los términos por posición. |
+| 26–28 | Prueban las longitudes de mayor a menor. Una coincidencia exige los términos completos y en orden. |
+| 29–31 | Emiten el término canónico y avanzan la cantidad de posiciones consumidas. |
+| 32–34 | Cuando ninguna variante coincide, conservan el término actual y avanzan una posición. |
+
+| Líneas de preparar_perfil.py | Qué cambia para C |
+| --- | --- |
+| 5–7 | Importan el normalizador básico y las dos operaciones del tesauro. |
+| 11–20 | A devuelve los términos del perfil básico. B y C cargan WordNet, los lemas revisados y las stopwords. |
+| 22–23 | Define el paso de lematización compartido. |
+| 25–31 | Solo C carga el tesauro y aplica a sus variantes la misma normalización y lematización que a los documentos. |
+| 32–33 | Ordena las longitudes y protege los términos canónicos del filtro de stopwords. |
+| 35–41 | Devuelve la cadena completa. Aplica el tesauro cuando hay equivalencias y filtra las stopwords al final. |
+
+[Tesauro inicial](../../config/indexacion/tesauro.tsv) · [Código del tesauro](../../indexadores/comun/tesauro.py) · [Selector](../../indexadores/comun/preparar_perfil.py)
+
+### Prueba reproducible
+
+Use el comando del paso 6 con `perfil = C`, la misma ruta de WordNet y un destino nuevo. Indexe un documento cuyo texto sea `The denial of service incident did not affect multi-factor authentication.`. Luego prepare esta consulta con el mismo INI:
+
+```bash
+python3 indexadores/construir_lucene.py "$prueba/lucene.ini" --consulta 'denial-of-service and multifactor authentication' > "$prueba/consulta.txt" &&
+  mvn -q -f indexadores/lucene/pom.xml exec:java \
+    -Dexec.mainClass=rit.ConsultaLucene \
+    -Dexec.args="$prueba/indice --tokens-archivo $prueba/consulta.txt"
+```
+
+La prueba con Java 21 produjo los términos `denial_of_service` y `multi_factor_authentication`. Lucene recuperó el documento 42 con coseno `0.6324555320336758`. También se comprobó que una regla de tres términos tiene prioridad ante otra de dos que empieza en el mismo lugar.

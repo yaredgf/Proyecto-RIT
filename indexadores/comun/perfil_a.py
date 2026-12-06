@@ -68,7 +68,7 @@ def normalizar(texto, nombres, patron):
             yield coincidencia.group()
 
 
-def documentos(inventario, nombres):
+def documentos(inventario, nombres, transformar=list):
     raiz = inventario.parent.resolve()
     patron = reglas(nombres)
     with inventario.open(encoding="utf-8") as entrada:
@@ -84,7 +84,9 @@ def documentos(inventario, nombres):
             yield {
                 "doc_id": fila["doc_id"],
                 "version_id": fila["version_id"],
-                "tokens": list(normalizar(cuerpo.decode("utf-8"), nombres, patron)),
+                "menciones": fila.get("menciones", []),
+                "codigos_ficha": fila.get("codigos_ficha", []),
+                "tokens": transformar(normalizar(cuerpo.decode("utf-8"), nombres, patron)),
             }
 
 

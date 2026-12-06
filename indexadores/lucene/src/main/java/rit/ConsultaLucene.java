@@ -5,9 +5,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.apache.lucene.index.DirectoryReader;
 import org.apache.lucene.index.MultiTerms;
 import org.apache.lucene.index.PostingsEnum;
@@ -16,14 +23,32 @@ import org.apache.lucene.store.FSDirectory;
 import org.apache.lucene.util.BytesRef;
 
 public final class ConsultaLucene {
+    private static final Pattern CODIGO = Pattern.compile(
+            "(?:CVE-[0-9]{4}-[0-9]{4,}|(?:CWE|CAPEC)-[0-9]+)", Pattern.CASE_INSENSITIVE);
+
     public static void main(String[] argumentos) throws IOException {
         if (argumentos.length < 2) {
             throw new IllegalArgumentException(
-                    "Uso: ConsultaLucene <directorio-indice> <termino>... | --tokens-archivo <ruta>");
+                    "Uso: ConsultaLucene <directorio-indice> [--pagina N] <termino>... | --tokens-archivo <ruta>");
         }
 
         Path ruta = Path.of(argumentos[0]);
         var tokens = Arrays.asList(argumentos).subList(1, argumentos.length);
+        int pagina = 1;
+        if ("--pagina".equals(tokens.getFirst())) {
+            if (tokens.size() < 3) {
+                throw new IllegalArgumentException("--pagina requiere un número y una consulta");
+            }
+            try {
+                pagina = Integer.parseInt(tokens.get(1));
+            } catch (NumberFormatException error) {
+                throw new IllegalArgumentException("La página debe ser un entero positivo", error);
+            }
+            if (pagina < 1) {
+                throw new IllegalArgumentException("La página debe ser un entero positivo");
+            }
+            tokens = tokens.subList(2, tokens.size());
+        }
         if ("--tokens-archivo".equals(tokens.getFirst())) {
             if (tokens.size() != 2) {
                 throw new IllegalArgumentException("--tokens-archivo requiere una ruta");
@@ -33,20 +58,31 @@ public final class ConsultaLucene {
         try (var directorio = FSDirectory.open(ruta);
              var lector = DirectoryReader.open(directorio)) {
             var frecuencias = new LinkedHashMap<String, Integer>();
+            var codigos = new LinkedHashSet<String>();
             for (String termino : tokens) {
                 if (termino.isBlank()) {
                     throw new IllegalArgumentException("Un término de la consulta no puede estar vacío.");
                 }
-                frecuencias.merge(termino, 1, Integer::sum);
+                if (CODIGO.matcher(termino).matches()) {
+                    codigos.add(termino.toUpperCase(Locale.ROOT));
+                } else {
+                    frecuencias.merge(termino, 1, Integer::sum);
+                }
             }
 
             System.out.println("Documentos en el índice: " + lector.numDocs());
             frecuencias.forEach((termino, tf) -> System.out.println(termino + "\t" + tf));
-            mostrarVectorConsulta(lector, ruta, frecuencias);
+            BitSet admitidos = codigos.isEmpty() ? null : filtrarCodigos(lector, codigos);
+            if (!codigos.isEmpty() && frecuencias.isEmpty()) {
+                mostrarExactos(lector, codigos, admitidos, pagina);
+            } else {
+                mostrarVectorConsulta(lector, ruta, frecuencias, pagina, admitidos);
+            }
         }
     }
 
-    private static void mostrarVectorConsulta(DirectoryReader lector, Path ruta, LinkedHashMap<String, Integer> frecuencias)
+    private static void mostrarVectorConsulta(DirectoryReader lector, Path ruta,
+                                              LinkedHashMap<String, Integer> frecuencias, int pagina, BitSet admitidos)
             throws IOException {
         var pesos = new LinkedHashMap<String, Double>();
         double sumaCuadrados = 0.0;
@@ -72,13 +108,13 @@ public final class ConsultaLucene {
         System.out.println("Norma L2 de la consulta: " + norma);
         System.out.println("Término\tPeso normalizado");
         pesos.forEach((termino, peso) -> System.out.println(termino + "\t" + (peso / norma)));
-        mostrarResultados(lector, ruta, pesos, norma);
+        mostrarResultados(lector, ruta, pesos, norma, pagina, admitidos);
     }
 
     private record Resultado(long id, double coseno) {}
 
     private static void mostrarResultados(DirectoryReader lector, Path ruta, LinkedHashMap<String, Double> pesos,
-                                          double normaConsulta) throws IOException {
+                                          double normaConsulta, int pagina, BitSet admitidos) throws IOException {
         var productos = new HashMap<Integer, Double>();
         var terminos = MultiTerms.getTerms(lector, ConstructorLucene.CONTENIDO).iterator();
         for (var entrada : pesos.entrySet()) {
@@ -87,6 +123,9 @@ public final class ConsultaLucene {
             double pesoConsulta = entrada.getValue() / normaConsulta;
             var apariciones = terminos.postings(null, PostingsEnum.FREQS);
             for (int doc = apariciones.nextDoc(); doc != PostingsEnum.NO_MORE_DOCS; doc = apariciones.nextDoc()) {
+                if (admitidos != null && !admitidos.get(doc)) {
+                    continue;
+                }
                 double pesoDocumento = apariciones.freq() * idf;
                 productos.merge(doc, pesoConsulta * pesoDocumento, Double::sum);
             }
@@ -106,7 +145,50 @@ public final class ConsultaLucene {
 
         resultados.sort(Comparator.comparingDouble(Resultado::coseno).reversed().thenComparingLong(Resultado::id));
         System.out.println("doc_id\tcoseno");
-        resultados.stream().limit(50).forEach(r -> System.out.println(r.id() + "\t" + r.coseno()));
+        pagina(resultados, pagina).forEach(r -> System.out.println(r.id() + "\t" + r.coseno()));
+    }
+
+    private static <T> Stream<T> pagina(List<T> resultados, int pagina) {
+        long inicio = (pagina - 1L) * 10;
+        return resultados.stream().limit(50).skip(inicio).limit(10);
+    }
+
+    private static BitSet filtrarCodigos(DirectoryReader lector, Set<String> codigos) throws IOException {
+        var admitidos = new BitSet(lector.maxDoc());
+        admitidos.set(0, lector.maxDoc());
+        for (String codigo : codigos) {
+            var coincidencias = new BitSet(lector.maxDoc());
+            var apariciones = MultiTerms.getTermPostingsEnum(
+                    lector, ConstructorLucene.CODIGO, new BytesRef(codigo), PostingsEnum.NONE);
+            if (apariciones != null) {
+                for (int doc = apariciones.nextDoc(); doc != PostingsEnum.NO_MORE_DOCS; doc = apariciones.nextDoc()) {
+                    coincidencias.set(doc);
+                }
+            }
+            admitidos.and(coincidencias);
+            if (admitidos.isEmpty()) {
+                break;
+            }
+        }
+        return admitidos;
+    }
+
+    private record Exacto(long id, boolean ficha) {}
+
+    private static void mostrarExactos(DirectoryReader lector, Set<String> codigos, BitSet admitidos, int pagina)
+            throws IOException {
+        var resultados = new ArrayList<Exacto>();
+        var campos = lector.storedFields();
+        for (int doc = admitidos.nextSetBit(0); doc >= 0; doc = admitidos.nextSetBit(doc + 1)) {
+            var registro = campos.document(doc);
+            long id = registro.getField("doc_id").numericValue().longValue();
+            boolean ficha = Arrays.stream(registro.getValues(ConstructorLucene.CODIGO_FICHA)).anyMatch(codigos::contains);
+            resultados.add(new Exacto(id, ficha));
+        }
+        resultados.sort(Comparator.comparing(Exacto::ficha).reversed().thenComparingLong(Exacto::id));
+        System.out.println("doc_id\ttipo_coincidencia");
+        pagina(resultados, pagina).forEach(
+                r -> System.out.println(r.id() + "\t" + (r.ficha() ? "ficha" : "mencion")));
     }
 
     private static HashMap<Long, Double> leerNormas(Path ruta) throws IOException {
