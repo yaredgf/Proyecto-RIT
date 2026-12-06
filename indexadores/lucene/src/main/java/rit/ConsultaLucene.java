@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -17,15 +18,22 @@ import org.apache.lucene.util.BytesRef;
 public final class ConsultaLucene {
     public static void main(String[] argumentos) throws IOException {
         if (argumentos.length < 2) {
-            throw new IllegalArgumentException("Uso: ConsultaLucene <directorio-indice> <termino>...");
+            throw new IllegalArgumentException(
+                    "Uso: ConsultaLucene <directorio-indice> <termino>... | --tokens-archivo <ruta>");
         }
 
         Path ruta = Path.of(argumentos[0]);
+        var tokens = Arrays.asList(argumentos).subList(1, argumentos.length);
+        if ("--tokens-archivo".equals(tokens.getFirst())) {
+            if (tokens.size() != 2) {
+                throw new IllegalArgumentException("--tokens-archivo requiere una ruta");
+            }
+            tokens = Files.readAllLines(Path.of(tokens.get(1)));
+        }
         try (var directorio = FSDirectory.open(ruta);
              var lector = DirectoryReader.open(directorio)) {
             var frecuencias = new LinkedHashMap<String, Integer>();
-            for (int i = 1; i < argumentos.length; i++) {
-                String termino = argumentos[i];
+            for (String termino : tokens) {
                 if (termino.isBlank()) {
                     throw new IllegalArgumentException("Un término de la consulta no puede estar vacío.");
                 }

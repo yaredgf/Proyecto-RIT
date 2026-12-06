@@ -1,0 +1,7 @@
+{
+  "ms windows": "microsoft_windows",
+  "microsoft windows": "microsoft_windows",
+  "windows": "microsoft_windows",
+  "ubuntu": "ubuntu",
+  "debian": "debian"
+}
