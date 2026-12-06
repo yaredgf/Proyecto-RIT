@@ -31,6 +31,8 @@ La colección del proyecto está en inglés. El arañador activo aporta textos d
 | Perfil B · Stopwords | Filtro implementado y probado con texto inglés. La cadena completa está integrada en el paso 6. |
 | Perfil B · Lematización | Construcción y consulta probadas con WordNet 3.0, Java 21 y Maven. Una consulta con `fail` recuperó un documento con `failed`. |
 | Perfil C · Tesauro | Construcción y consulta probadas con variantes inglesas y coincidencia más larga. |
-| Corridas sobre los tres perfiles | Herramienta de medición implementada. La corrida final se hará sobre la misma instantánea que el índice propio. |
+| Corridas sobre los tres perfiles | Doce construcciones verificadas con 2 478 textos locales únicos. También se verificaron los tres índices sobre 1 934 textos con metadatos recuperados, incluidas las búsquedas exacta y mixta. Se completó además una corrida desde el PostgreSQL activo con 90 textos únicos que ya están empaquetados para una comparación reproducible. La comparación con el binario y la verificación de los 10 GB quedan pendientes. |
 
 Cada avance de código tendrá una entrada en esta bitácora con su objetivo, el enlace a la explicación por líneas, el comando de prueba, el resultado esperado y el resultado observado. Si un cambio desplaza líneas, se actualizará la guía correspondiente.
+
+La implementación de Lucene quedó completa. La validación final comprobó las doce construcciones de la instantánea de PostgreSQL y las consultas de los perfiles A, B y C. [Detalle de la validación](mediciones.md#cierre-de-la-validación-de-lucene)
