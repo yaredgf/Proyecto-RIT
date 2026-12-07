@@ -4,6 +4,10 @@ const http = require('http');
 const fs = require('fs');
 const back = require('./backend.js');
 //import {back} from './backend.js';
+import { readFile } from 'node:fs/promises';
+
+
+
 
 const hostname = '127.0.0.1';
 const port = 3000;
@@ -28,20 +32,7 @@ fs.readFile('./pagina/TheSearcher.html', (err, html) => {
 	// Handle the POST request
 
 	// todos los gets
-	app.post('/ObtenerProposiciones', (req, res) => { back.ObtenerProposiciones(req, res)});
-
-	app.post('/ObtenerProposicionesAbiertas', (req, res) => { back.ObtenerProposicionesAbiertas(req, res)});
-
-	app.post('/ValidarPass', (req, res) => { back.ValidarPass(req, res)});
-
-	app.post('/ObtenerUsuario', (req, res) => { back.ObtenerUsuario(req, res)});
-
-	app.post('/ObtenerProposicionesPropias', (req, res) => { back.ObtenerProposicionesPropias(req, res)});
-
-	app.post('/CrearProposicion', (req, res) => { back.CrearProposicion(req, res)});
-
-	app.post('/UsernameExiste', (req, res) => { back.UsernameExiste(req, res)});
-
+	
 	app.post('/xd', (req, res) => { back.Saludar(req, res)});
 
 	app.post('/labd', (req, res) => { back.LaBase(req, res)});

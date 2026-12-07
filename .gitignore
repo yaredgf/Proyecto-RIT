@@ -31,6 +31,9 @@ node_modules/
 /textoplano/*
 !/textoplano/info.md
 !/textoplano/.gitkeep
+/IntegracionPropia/Muestra/*
+/IntegracionPropia/html/*
+/IntegracionPropia/Texto/*
 
 # Archivos del sistema
 .DS_Store

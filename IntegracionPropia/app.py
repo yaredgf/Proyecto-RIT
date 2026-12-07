@@ -7,16 +7,18 @@ from bs4 import BeautifulSoup
 import threading
 import time
 import json
+import datetime as dt
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 BASE_DIR = Path(__file__).resolve().parent
-CONFIG_PATH = BASE_DIR.parents[1] / "config" / "settingsCrawler.json"
+CONFIG_PATH = BASE_DIR.parents[0] / "config" / "settingsCrawler.json"
 
-maximo = 100000
+maximo = 10000
 configuracion = [{}]
 enlacesBuscados = []
 enlacesPorBuscar = []
+documentosDescargados = [""]
 urlsBase = ["https://www.cisa.gov/news-events/cybersecurity-advisories",
             "https://www.microsoft.com/en-us/security/blog/topic/threat-intelligence/",
             "https://ubuntu.com/security/notices",
@@ -53,7 +55,9 @@ def GuardarListas():
     with open(BASE_DIR / "producto.json", "w", encoding="utf-8") as archivo:
         json.dump({"enlacesBuscados": enlacesBuscados}, archivo, indent=4, ensure_ascii=False)
 
-
+def GuardarDocsDescargados():
+    with open(BASE_DIR / "indiceUrl.txt", "w", encoding="utf-8") as f:
+        f.write(documentosDescargados[0])
 
 
 def AgregarEnlaces(enlaces):
@@ -85,16 +89,19 @@ def DescargarPagina(url):
         if response.status_code == 200:
                 soup = BeautifulSoup(response.text, 'html.parser')
         
-                titulo = "-".join(url.split("//")[1].split("/")).split("?")[0]
+                titulo = str(dt.datetime.now()).replace(" ","-").replace(":","-").replace(".","-")
         
-                path=BASE_DIR / "Pruebas" / (titulo + ".html")
-                pathtxt=BASE_DIR / "Texto" / (titulo + ".txt")
+                path=BASE_DIR / "html" / (titulo + ".html")
+                pathtxt=BASE_DIR / "texto" / (titulo + ".txt")
         
                 with open(path, "w", encoding="utf-8") as archivo:
                     archivo.write(response.text)
 
                 with open(pathtxt, "w", encoding="utf-8") as archivo:
                     archivo.write(soup.get_text())
+
+                # Esto guarda en el indice de archivos [nombre||url]
+                documentosDescargados[0] += titulo+"||"+url+"\n"
 
                 enlaces = soup.find_all('a')
                 links = [] # Estos son los que se van a devolver
@@ -124,6 +131,8 @@ def Crawlear(idHilo):
         enlacesBuscados.append(enlace)
         print("Hilo "+str(idHilo)+" prueba: "+enlace)
         texto, enlaces, siDescarga = DescargarPagina(enlace)
+
+        # Si NO descarga, siga adelante
         if not siDescarga:
             continue
 
@@ -159,8 +168,9 @@ def IniciarCrawler ():
     # 2. Esperar a que TODOS los hilos terminen antes de continuar
     for hilo in hilos:
         hilo.join()
+        
 
-
+    GuardarDocsDescargados()
     GuardarListas()
     print("Listoooo!")
     
