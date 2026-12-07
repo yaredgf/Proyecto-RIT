@@ -13,7 +13,7 @@ module.exports ={
         res.status(201).json({
             message: 'Se ha recibido '+valor[0].homla
         });
-    },
+    }
     
 };
 

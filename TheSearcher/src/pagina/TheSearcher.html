@@ -197,12 +197,34 @@
             this.className = newClassName;
         }
 
-        document.getElementById("btnBuscar").onclick = function () {
+async function Buscar(prompt)
+    {
+        const url = "/ValidarPass";
+        let retVal = -1
+
+        const response = await fetch(url, {
+            method: "POST", 
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ prompt: prompt })
+        });
+        const datos = await response.json();
+        return retVal;
+    }
+
+        document.getElementById("btnBuscar").onclick = async function () {
             let prompt = document.getElementById("inputPrompt").value;
             if (prompt.trim() != "") console.log("Se buscará: "+prompt)
+            
             // LLamar al indexador
-            VerResultados(prompt, prueba)
+            resultados = await Buscar(prompt);
+
+
+            VerResultados(prompt, resultados)
         }
+
+    
 
         function VerResultados(prompt, resultados)
         {
@@ -229,6 +251,8 @@
             contBusqueda.removeClass("oculto")
             document.getElementsByClassName("cont-enlaces")[0].innerHTML = "";
         }
+
+
     </script>
 </body>
 </html>
