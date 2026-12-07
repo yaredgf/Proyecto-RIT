@@ -4,6 +4,7 @@ La colección del proyecto está en inglés. El arañador activo aporta textos d
 
 | Documento | Contenido |
 | --- | --- |
+| [Informe Integración-ProyectoII](Integracion-ProyectoII.md) | Portada, diseño, flujo, normalización, estadísticas y estructura del índice |
 | [Diseño y plan de implementación](diseno.md) | Contrato común, decisiones, alcance de cada paso y pruebas de aceptación |
 | [Matemáticas con un ejemplo](matematicas.md) | TF, DF, IDF, norma L2, consulta y puntaje de coseno |
 | [Constructor línea por línea](constructor-linea-por-linea.md) | Recorrido desde una fila JSONL hasta la publicación del índice |
