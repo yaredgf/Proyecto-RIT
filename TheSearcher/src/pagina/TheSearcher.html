@@ -132,7 +132,7 @@
     <div class="cont-principal">
         <div class="cont-busqueda">
             <div class="cont-logo">
-                <img class="img-logo" src="./media/logo.png" alt="" draggable="false">
+                <img class="img-logo" src="https://postimg.cc/jWbQ5x5S" alt="" draggable="false">
                 <h1>The Searcher</h1>
             </div>
             <div class="cont-opc">
@@ -146,6 +146,7 @@
         </div>
         <div class="cont-resultados oculto">
             <div class="navbar">
+                <button onclick="VolverACasa()">Volver</button>
                 <h3 id="tituloBusqueda" style="margin: 0px;">Resultados de:</h3>
             </div>
             <div class="cont-enlaces">
@@ -199,7 +200,7 @@
 
 async function Buscar(prompt)
     {
-        const url = "/ValidarPass";
+        const url = "/Buscar";
         let retVal = -1
 
         const response = await fetch(url, {
@@ -210,7 +211,7 @@ async function Buscar(prompt)
             body: JSON.stringify({ prompt: prompt })
         });
         const datos = await response.json();
-        return retVal;
+        return datos;
     }
 
         document.getElementById("btnBuscar").onclick = async function () {
@@ -220,8 +221,7 @@ async function Buscar(prompt)
             // LLamar al indexador
             resultados = await Buscar(prompt);
 
-
-            VerResultados(prompt, resultados)
+            VerResultados(prompt, resultados.message)
         }
 
     
@@ -237,8 +237,8 @@ async function Buscar(prompt)
             for (let i=0;i<resultados.length;i++)
             {
                 enlaces += '<div class="cont-respuesta">'
-                    +'<a class="a-titulo" href="'+resultados[i].urlArchivo+'">'+resultados[i].titulo+'</a>'
-                    +'<p>enlace original: <a href="'+resultados[i].urlOriginal+'">'+resultados[i].urlOriginal+'</a></p>'
+                    +'<p><a class="a-titulo" href="'+resultados[i].urlOriginal+'">'+resultados[i].urlOriginal+'</a></p>'
+                    //+'<a class="a-titulo" href="'+resultados[i].urlArchivo+'">'+resultados[i].titulo+'</a>'
                     +'</div>'
             }
             document.getElementsByClassName("cont-enlaces")[0].innerHTML = enlaces;
